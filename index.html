@@ -100,12 +100,12 @@ const licChip=()=>PUB?`<div class="mu" style="margin:-6px 0 12px">🔑 Licencia:
 const banner0=()=>PUB&&left()>=0&&left()<=5?`<div class="c" style="background:var(--acl)">⏳ Tu suscripción vence ${left()==0?"hoy":"en "+left()+" día"+(left()==1?"":"s")}. Pedí tu clave para renovar.</div>`:"";
 const renewForm=()=>form("Renovar suscripción",[{k:"k",l:"Clave de activación"}],v=>{activate(v.k)});
 
-let db={socios:[],profs:[],movs:[],asist:[],clases:[],rend:[],lq:[],pcar:[],gastos:[],gmov:[],ing:[],cfg:{cuota:0,gym:"Mi Gimnasio",ns:1,rec:1}};
+let db={socios:[],profs:[],movs:[],asist:[],clases:[],rend:[],lq:[],pcar:[],gastos:[],gmov:[],ing:[],cfg:{cuota:0,gym:"Mi Gimnasio",ns:1,rec:1,lockEnabled:false}};
 let ready=false,status="",msg="",tab="home",openS=null,openP=null,openG=null,vinf=false,cv="a",q="",ac="",aq="",im=today().slice(0,7),fl="t",cd=(new Date().getDay()+6)%7,pm=today().slice(0,7);
 function save(){try{localStorage.setItem("gimnasio",JSON.stringify(db));status="✓ Guardado en este teléfono"}catch(e){status="⚠ No se pudo guardar"}const el=$("#st");if(el)el.textContent=status}
 function load(){try{const l=JSON.parse(localStorage.getItem("gimnasio"));if(l)db=Object.assign(db,l)}catch(e){}
  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
- gen();status="✓ Guardado en este teléfono";ready=true;render()}
+ if(db.cfg.lockEnabled===undefined)db.cfg.lockEnabled=false;gen();status="✓ Guardado en este teléfono";ready=true;render()}
 const mo=()=>today().slice(0,7),pad=n=>String(n||0).padStart(5,"0"),PL={efe:"Efectivo",tra:"Transferencia",prof:"Transf. al profesor"};
 const nM=m=>{let[y,n]=m.split("-").map(Number);n++;if(n>12){n=1;y++}return y+"-"+String(n).padStart(2,"0")};
 const pM=m=>{let[y,n]=m.split("-").map(Number);n--;if(n<1){n=12;y--}return y+"-"+String(n).padStart(2,"0")};
@@ -382,11 +382,24 @@ function dat(){if(vinf)return`<button class="bk" onclick="vinf=false;render();sc
  <h2>Gimnasio</h2><div class="c"><div class="row"><span class="mu">Nombre</span><b>${esc(db.cfg.gym)}</b></div><div class="row" style="margin-top:6px"><span class="mu">Cuota mensual general</span><b>${money(db.cfg.cuota)}</b></div><button class="b s" style="margin-top:10px" onclick="cfgForm()">Editar nombre y cuota</button><label class="b s" style="display:block;text-align:center;margin-top:8px;cursor:pointer">🖼 ${db.cfg.logo?"Cambiar":"Subir"} logo<input type="file" accept="image/*" hidden onchange="setLogo(this)"></label>${db.cfg.logo?`<button class="b s" style="margin-top:8px" onclick="db.cfg.logo='';save();render()">Quitar logo</button>`:""}</div>
  <h2>Suscripción</h2><div class="c"><div class="row"><span class="mu">Código de cliente</span><b>${lic.id}</b></div><div class="row" style="margin-top:6px"><span class="mu">${PUB?(left()>=0?"Activa hasta":"Venció el"):"Sin control de suscripción"}</span><b>${PUB?fd(validUntil()):""}</b></div>${PUB?`<div class="row" style="margin-top:6px"><span class="mu">Días restantes</span><b class="${left()<=5?"red":"grn"}">${Math.max(0,left())}</b></div>`:""}${PUB?`<button class="b s" style="margin-top:10px" onclick="renewForm()">Ingresar clave de renovación</button>`:""}</div>
  <h2>Soporte</h2><div class="c"><p class="mu" style="margin-top:0">Si tenés algún problema o consulta con el sistema, escribinos por WhatsApp al <b>3442 674484</b>.</p><button class="b" onclick="soporte()">💬 Contactar con soporte</button></div>
- <h2>Copia de seguridad</h2><div class="c"><p class="mu" style="margin-top:0">Los datos viven en este teléfono. La copia incluye alumnos, pagos, asistencia, clases y profesores. Guardala en Drive o mandatela por WhatsApp.</p><button class="b" onclick="backup()">Descargar copia completa</button></div>
+ <h2>Bloqueo de la app</h2><div class="c row"><div><b>Bloqueo por huella/PIN del celular</b><div class="mu">Pide desbloqueo al abrir la app. Predeterminado: desactivado.</div></div><button class="b s w" onclick="db.cfg.lockEnabled=!db.cfg.lockEnabled;if(!db.cfg.lockEnabled)sessionStorage.setItem('gimnasio_unlocked','1');save();render()">${db.cfg.lockEnabled?"Desactivar":"Activar"}</button></div>
+<h2>Copia de seguridad</h2><div class="c"><p class="mu" style="margin-top:0">Los datos viven en este teléfono. La copia incluye alumnos, pagos, asistencia, clases y profesores. Guardala en Drive o mandatela por WhatsApp.</p><button class="b" onclick="backup()">Descargar copia completa</button></div>
  <div class="c"><p class="mu" style="margin-top:0">Si cambiás de celular: instalá la app, entrá a Datos y elegí tu archivo de copia. (La suscripción es por celular: el nuevo necesita una clave nueva.)</p><input type="file" accept=".json,application/json" onchange="restore(this)"></div>`}
+async function requestDeviceUnlock(){
+ try{
+  if(!window.PublicKeyCredential)throw new Error("No disponible");
+  const available=await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+  if(!available)throw new Error("Sin autenticador");
+  const challenge=crypto.getRandomValues(new Uint8Array(32));
+  const opts={publicKey:{challenge,rp:{name:"Gimnasio"},user:{id:new Uint8Array(16),name:"gimnasio",displayName:"Gimnasio"},pubKeyCredParams:[{type:"public-key",alg:-7}],timeout:60000,authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required"},attestation:"none"}};
+  await navigator.credentials.create(opts);
+  sessionStorage.setItem("gimnasio_unlocked","1");render();
+ }catch(e){alert("No se pudo desbloquear. Se requiere huella, rostro, PIN o patrón del dispositivo.")}
+}
 function render(){
  if(!ready){$("#app").innerHTML='<p class="mu" style="text-align:center;margin-top:40vh">Cargando…</p>';return}
  licTick();if(PUB&&isLocked()){$("#nav").innerHTML="";$("#app").innerHTML=lockHtml();return}
+if(db.cfg.lockEnabled && sessionStorage.getItem("gimnasio_unlocked")!=="1"){$("#nav").innerHTML="";$("#app").innerHTML=`<div style="text-align:center;margin-top:10vh"><div style="font-size:56px">🔐</div><h1>Desbloquear aplicación</h1><p class="mu">Usá la misma forma de desbloqueo que tu celular (huella, rostro, PIN o patrón)</p><button class="b" onclick="requestDeviceUnlock()">Desbloquear</button><p class="mu" style="margin-top:12px;font-size:12px">Tus datos no se borrarán</p></div>`;return}
  $("#app").innerHTML=banner()+{home,soc:socios,asi,cla,pro,gas:gastos,dat}[tab]()+`<p class="mu" id="st" style="text-align:center;margin-top:18px">${status}</p>`;
  $("#nav").innerHTML=tabs.map(t=>`<button class="${t[0]===tab?"on":""}" onclick="tab='${t[0]}';openS=null;openP=null;openG=null;vinf=false;msg='';render();scrollTo(0,0)"><b>${t[1]}</b>${t[2]}</button>`).join("")}
 licInit();render();load();if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
